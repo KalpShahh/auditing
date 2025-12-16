@@ -1,221 +1,138 @@
-<p align="center">
-  <img src="doc/img/concrete-logo.png" alt="Concrete logo" width="200" />
-</p>
+# Concrete Earn v2 - Invariant Testing Suite
 
-# Earn V2 
+This directory contains a comprehensive invariant testing suite for the Concrete Earn v2 protocol, implemented using Foundry's `forge invariant` testing framework with handler-based testing approach.
 
-## 1. Overview
+## Concrete V2 Invariants
 
-Concrete Earn V2 is a protocol for permissionless vault deployment with multi-strategy yield aggregation. The protocol enables curators to deploy ERC4626-compliant vaults that allocate funds across multiple yield-generating strategies with built-in fee management, upgradability, and advanced withdrawal systems.
+For detailed information about the system invariants being tested, refer to the implementation-specific documentation:
 
-**Key Features:**
-- 🏭 **Factory-based deployment**: Permissionless vault creation with version management
-- 🏦 **Multi-strategy vaults**: Allocate funds across multiple strategies for optimized yields
-- 💰 **Fee management**: Built-in management and performance fees with configurable recipients
-- ⚡ **Async withdrawals**: Queue-based withdrawal system for better liquidity management
-- 🔄 **Upgradeable**: UUPS proxy pattern for vault and factory upgrades
-- 🎣 **Hooks system**: Custom validation logic at key vault operation points
+- **[ConcreteStandardVaultImpl](./ConcreteStandardVaultImplInvariants.md)**: Multi-strategy Concrete Standard vault implementation invariants
 
----
+## 🏗️ Test Suite Architecture
 
-## 2. Documentation
+### Core Components
 
-### Core Documentation
+- **`InvariantTestBase.t.sol`**: Base contract providing comprehensive setup with multi-user, multi-strategy scenarios
+- **`VaultInvariant.t.sol`**: Main invariant test contract containing all implemented invariants
+- **`handlers/`**: Handler contracts for different operation types
+- **`helpers/`**: Utility libraries for calculations and validations
 
-- **[Architecture](./doc/Architecture.md)** - Comprehensive system architecture covering factory, vaults, strategies, hooks, and fee mechanisms
-- **[Testing](./doc/Testing.md)** - Complete testing guide including unit tests, fuzz tests, invariant tests, E2E tests, and testing utilities
+## 🎭 Actor Management (`ActorUtil`)
 
-### Technical Specifications
+The `ActorUtil` contract manages multiple users and role-based access in the testing environment:
 
-- **[ConcreteAsyncVaultImpl Specification](./doc/spec/ConcreteAsyncVaultImpl.md)** - Detailed specification of the asynchronous withdrawal system with state machines, sequence diagrams, and mathematical proofs
+### Features
+- **Multi-User Support**: Manages 5 regular users + 3 system roles (vault manager, strategy operator, allocator)
+- **Role-Based Access**: Each user has specific permissions for realistic testing scenarios
+- **Actor Selection**: `fetchActor(seed)` and `initiateExactActorCall(index, target, calldata)` for controlled operations
 
-### Quick Links by Topic
+### Usage Pattern
+```solidity
+// Fetch a random actor based on seed
+(address actor, uint256 actorIndex) = actorUtil.fetchActor(seed);
 
-**Understanding the System:**
-- Start with [Architecture Overview](./doc/Architecture.md#overview)
-- Learn about [Vault Implementations](./doc/Architecture.md#26-concrete-vault-implmentations)
-- Understand [Factory Deployment](./doc/Architecture.md#11-vault-deployment)
+// Execute call as specific actor
+(address actor, bool success, bytes memory returnData) = actorUtil.initiateExactActorCall(
+    actorIndex, 
+    target, 
+    calldata
+);
+```
 
-**About Tests:**
-- [Testing Guidelines](./doc/Testing.md#1-testing-guidelines) - Best practices for writing tests
-- [Unit Tests](./doc/Testing.md#2-unit-testing)
-- [Fuzz Tests](./doc/Testing.md#3-fuzz-testing)
-- [E2E Tests](./doc/Testing.md#4-end-to-end-testing)
-- [Testing Utilities Reference](./doc/Testing.md#5-testing-utilities)
+### Actor Roles
+- **Index 0**: Vault Manager (DEFAULT_ADMIN_ROLE, VAULT_MANAGER_ADMIN, STRATEGY_MANAGER_ADMIN, ALLOCATOR_ADMIN)
+- **Index 1**: Strategy Manager (STRATEGY_MANAGER role)
+- **Index 2**: Allocator (ALLOCATOR role)
+- **Index 3-7**: Regular Users (no special roles, used for deposits/withdrawals)
 
-**Advanced Topics:**
-- [Asynchronous Vault Details](./doc/spec/ConcreteAsyncVaultImpl.md)
-- [Access Control & Roles](./doc/Architecture.md#25-access-control-and-vault-operations)
-- [Fee System](./doc/Architecture.md#24-fees)
-- [Strategies](./doc/Architecture.md#31-strategies)
+## Handler-Based Testing
 
----
+### Handler Architecture
 
-## 3. Getting Started
+The suite uses handler contracts to:
+- **Bound inputs to realistic ranges**: Prevent unrealistic edge cases
+- **Track state changes**: Monitor operations and their effects
+- **Perform complex multi-step operations**: Simulate real user behavior patterns
+- **Manage actor permissions**: Ensure proper role-based access
 
-### 3.1 Pre-requisites
+### ConcreteStandardVaultHandler Operations
 
-#### Node.js and npm
+#### User Operations
+- **`deposit(actorSeed, assets)`**: Deposit assets into vault
+- **`mint(actorSeed, shares)`**: Mint shares from vault
+- **`withdraw(actorSeed, assets)`**: Withdraw assets from vault
+- **`redeem(actorSeed, shares)`**: Redeem shares for assets
 
-**Required versions:**
-- Node.js ≥ 20
-- npm ≥ 10
+#### Strategy Management
+- **`allocateToStrategy(strategyIndex, amount)`**: Allocate funds to strategy
+- **`deallocateFromStrategy(strategyIndex, amount)`**: Deallocate funds from strategy
+- **`addNewStrategy()`**: Add new strategy to vault
+- **`removeStrategy(strategyIndex)`**: Remove strategy from vault
 
-**How to install:**
+#### Yield Simulation
+- **`simulateYield(strategyIndex, yieldAmount)`**: Simulate yield generation
+- **`simulateLoss(strategyIndex, lossAmount)`**: Simulate strategy losses
+- **`accrueYield()`**: Trigger yield accrual operation
 
-Option 1: Download from [nodejs.org](https://nodejs.org/)
+## Utility Functions (`InvariantUtils`)
 
-Option 2: Using nvm (recommended):
+### Core Functions
+
+- **`calculateAvailableLiquidity(vault)`**: Computes idle assets + withdrawable from all active strategies
+- **`convertToAssets/Shares(amount, totalSupply, totalAssets, rounding)`**: Uses exact vault math for precise calculations
+- **`calculateTotalWithdrawable(vault)`**: Sums maxWithdraw() from all active strategies
+- **`calculateTotalReportedValue(vault)`**: Sums totalAllocatedValue() from all non-inactive strategies
+
+## Running Tests
+
+### Basic Commands
+
 ```bash
-curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
-nvm install 20
-nvm use 20
+# Run all invariant tests
+FOUNDRY_PROFILE=invariant forge test -vv
+
+# Run specific invariant
+FOUNDRY_PROFILE=invariant forge test -vv --match-test invariant_vault_solvency
 ```
 
-#### Foundry
+## Development Workflow
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+### Adding New Invariants
 
-**Solidity version used:** 0.8.27
+1. **Define Mathematical Property**: Write the invariant as a mathematical statement
+2. **Implement in VaultInvariant.t.sol**:
+   ```solidity
+   function invariant_new_property() public view {
+       // Implementation with clear assertion messages
+       assertEq(actual, expected, "INVARIANT: Clear description");
+   }
+   ```
+3. **Add to Documentation**: Update the relevant invariants `.md` file
+4. **Test Thoroughly**: Verify the invariant holds under various scenarios
 
-**How to install:**
-```bash
-curl -L https://foundry.paradigm.xyz | bash
-foundryup
-```
+### Adding New Handlers
 
-Foundry consists of:
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools)
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL
+1. **Create Handler Contract**: Extend from `Test` with proper setup
+2. **Implement Bounded Operations**: Use `bound()` for realistic inputs
+3. **Add Actor Management**: Use `ActorUtil` for multi-user scenarios
+4. **Target in Main Test**: Add to `targetContract()` in `VaultInvariant.t.sol`
 
-**Documentation:** https://book.getfoundry.sh/
+## Known Limitations
 
+1. **Strategy Limits**: Bounded to 10 strategies for performance reasons
+2. **Yield Simulation**: Simplified yield/loss simulation for testing purposes
+3. **Cross-Chain**: Single-chain focused testing (strategies don't cross chains)
 
-### 3.2 Commands
+## Best Practices
 
-**Install dependencies:**
-```bash
-npm install
-```
-Or if using yarn:
-```bash
-yarn install
-```
+### Handler Development
+- **Bound all inputs** to prevent unrealistic edge cases
+- **Use descriptive revert messages** for debugging
 
-**Build the project:**
-```bash
-forge build
-```
+### Invariant Writing
+- **Use clear assertion messages** with "INVARIANT:" prefix
+- **Document assumptions** clearly
 
-**Run tests:**
-```bash
-# All tests
-forge test
+## References
 
-# With verbosity
-forge test -vvv
-
-# Specific test types
-forge test --match-path test/unit-test/      # Unit tests
-forge test --match-path test/fuzz/           # Fuzz tests
-forge test --match-path test/E2E/            # E2E tests
-FOUNDRY_PROFILE=invariant forge test -vv    # Invariant tests
-```
-
-**Check coverage:**
-```bash 
-FOUNDRY_PROFILE=coverage forge coverage --ir-minimum
-```
-
----
-
-## 4. Repository Structure
-
-```
-src/
-├── common/           # Shared base contracts (UpgradeableVault)
-├── factory/          # Factory for vault deployment and upgrades
-├── implementation/   # Vault implementations (Standard, Async, Bridged, Predeposit)
-├── interface/        # Contract interfaces
-├── lib/              # Shared libraries and utilities
-├── module/           # Allocation module
-└── periphery/        # Peripheral contracts (strategies, hooks, fee splitters)
-
-test/
-├── common/           # Base test setups and utilities
-├── mock/             # Mock contracts for testing
-├── unit-test/        # Unit tests (core and periphery)
-├── fuzz/             # Fuzz tests
-├── invariant/        # Invariant tests with handlers
-├── E2E/              # End-to-end scenario tests
-└── property/         # Property-based tests
-
-doc/
-├── Architecture.md                      # System architecture documentation
-├── Testing.md                           # Testing guide and reference
-└── spec/
-    └── ConcreteAsyncVaultImpl.md       # Async vault technical specification
-
-deployment-scripts/
-└── config/
-    ├── 1/            # Ethereum Mainnet deployments
-    └── 42161/        # Arbitrum deployments
-```
-
----
-
-## 5. Key Contracts
-
-### Core Contracts
-
-| Contract | Location | Description |
-|----------|----------|-------------|
-| `ConcreteFactory` | `src/factory/` | Factory for deploying and upgrading vaults |
-| `VaultProxy` | `src/factory/` | ERC1967 proxy for vault implementations |
-| `UpgradeableVault` | `src/common/` | Base contract handling vault upgrades |
-| `ConcreteStandardVaultImpl` | `src/implementation/` | Standard multi-strategy ERC4626 vault |
-| `ConcreteAsyncVaultImpl` | `src/implementation/` | Async vault with queue-based withdrawals |
-| `AllocateModule` | `src/module/` | Handles fund allocation to strategies |
-
-### Peripheral Contracts
-
-| Contract | Location | Description |
-|----------|----------|-------------|
-| `BaseStrategy` | `src/periphery/strategies/` | Base strategy implementation |
-| `SimpleStrategy` | `src/periphery/strategies/` | Simple strategy with direct fund management |
-| `MultisigStrategy` | `src/periphery/strategies/` | Strategy forwarding funds to multisig |
-| `TwoWayFeeSplitter` | `src/periphery/auxiliary/` | Fee distribution between two recipients |
-| `Hooks` | `src/lib/` | Hook system for custom vault logic |
-
----
-
-## 6. Deployments
-
-### Ethereum Mainnet (Chain ID: 1)
-
-#### Core Infrastructure
-
-| Contract | Address | Description |
-|----------|---------|-------------|
-| **ConcreteFactory** | [`0x0265d73a8E61F698d8EB0dfeb91Ddce55516844C`](https://etherscan.io/address/0x0265d73a8E61F698d8EB0dfeb91Ddce55516844C) | Factory proxy for vault deployment |
-
-#### Production Vaults
-
-| Vault | Address | Symbol |
-|-------|---------|--------|
-| **Stable USDT Pre-Deposit** | [`0x6503de9FE77d256d9d823f2D335Ce83EcE9E153f`](https://etherscan.io/address/0x6503de9FE77d256d9d823f2D335Ce83EcE9E153f) | ctStableUSDT |
-| **Stable Frax USD Pre-Deposit** | [`0x4DeF5abCfBa7Babe04472EE4835f459DAf4bD45f`](https://etherscan.io/address/0x4DeF5abCfBa7Babe04472EE4835f459DAf4bD45f) | ctStablefrxUSD |
-
----
-
-## 7. Contributing
-
-Please read our [CONTRIBUTING.md](./CONTRIBUTING.md) guidelines before submitting pull requests. It covers our branch management policy, release process, and important requirements for code contributions.
-
----
-
-## License
-
-AGPL-3.0
+- [Foundry Invariant Testing Guide](https://book.getfoundry.sh/forge/invariant-testing)

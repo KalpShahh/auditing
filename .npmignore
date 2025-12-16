@@ -1,0 +1,38 @@
+# Build & cache
+cache/
+out/            
+
+# Tests & scripts
+test/
+script/
+audits/
+
+# Foundry
+lib/
+broadcast/
+
+# Deployment scripts
+deployment-scripts/
+
+# CI & docs (optional to publish)
+.github/
+doc/
+
+# Repo-only metadata
+.gitattributes
+.gitmodules
+.editorconfig
+
+# Local config that shouldn't ship
+.npmrc
+.env
+.env.*
+
+# Lockfiles (for libraries, usually exclude)
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# OS & logs
+.DS_Store
+*.log
